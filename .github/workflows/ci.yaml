@@ -1,0 +1,63 @@
+name: Raft Study
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - name: Lint, test and validate
+        run: |
+          nix develop --command bash -euo pipefail -c '
+            just lint
+            just test
+            just proto
+            git diff --exit-code -- proto
+            tofu -chdir=infra/tofu init -backend=false -input=false -lockfile=readonly
+            tofu -chdir=infra/tofu validate
+          '
+      - name: Three-process failover and snapshot catch-up
+        run: nix develop --command just drill
+
+  kind:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - name: Enable the lab runner's rootless cgroup scope
+        run: |
+          sudo loginctl enable-linger "$(id -un)"
+          uid="$(id -u)"
+          test -S "/run/user/$uid/bus"
+          echo "XDG_RUNTIME_DIR=/run/user/$uid" >> "$GITHUB_ENV"
+          echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus" >> "$GITHUB_ENV"
+      - name: Build and load the image, apply OpenTofu, and wait for rollout
+        run: nix develop --command just up
+      - name: Commit data, kill the elected pod, and verify recovery
+        run: nix develop --command just smoke
+      - name: Export Kind logs
+        if: failure()
+        run: nix develop --command kind export logs --name raft-study .lab/diagnostics
+      - name: Upload diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: raft-lab-diagnostics
+          path: |
+            .lab/diagnostics
+            .lab/kube.*/
+          if-no-files-found: ignore
+          include-hidden-files: true
+      - name: Delete the ephemeral Kind cluster
+        if: always()
+        run: nix develop --command kind delete cluster --name raft-study

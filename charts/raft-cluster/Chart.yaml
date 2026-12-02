@@ -1,0 +1,6 @@
+apiVersion: v2
+name: raft-cluster
+description: A three-member Raft key-value store for the Raft Study lab
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

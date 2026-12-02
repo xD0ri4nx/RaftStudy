@@ -1,0 +1,30 @@
+image:
+  repository: localhost/raft-study
+  tag: local
+  pullPolicy: Never
+
+clusterDomain: cluster.local
+snapshotThreshold: 64
+chartRevision: ""
+service:
+  type: ClusterIP
+  nodePort: null
+
+persistence:
+  size: 1Gi
+  storageClassName: ""
+  # Use a local PV on Kind so kubelet can provide filesystem metrics and apply fsGroup.
+  annotations:
+    volumeType: local
+
+serviceMonitor:
+  enabled: true
+  interval: 5s
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 48Mi
+  limits:
+    cpu: 500m
+    memory: 192Mi

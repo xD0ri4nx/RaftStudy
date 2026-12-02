@@ -1,0 +1,13 @@
+{
+  "default": [{ "type": "reject" }],
+  "transports": {
+    "docker": {
+      "docker.io/kindest/node": [{ "type": "insecureAcceptAnything" }],
+      "docker.io/library/golang": [{ "type": "insecureAcceptAnything" }],
+      "gcr.io/distroless/static": [{ "type": "insecureAcceptAnything" }]
+    },
+    "containers-storage": {
+      "": [{ "type": "insecureAcceptAnything" }]
+    }
+  }
+}

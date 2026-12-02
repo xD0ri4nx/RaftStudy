@@ -1,0 +1,17 @@
+{{- if .Values.serviceMonitor.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: raft
+  labels:
+    release: monitoring
+spec:
+  selector:
+    matchLabels:
+      {{- include "raft-cluster.selector" . | nindent 6 }}
+      raft-study/service: peer
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: {{ .Values.serviceMonitor.interval }}
+{{- end }}

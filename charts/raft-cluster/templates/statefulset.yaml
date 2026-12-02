@@ -1,0 +1,105 @@
+{{- $members := list }}
+{{- range $index := until 3 }}
+{{- $dns := printf "raft-%d.raft-headless.%s.svc.%s" $index $.Release.Namespace $.Values.clusterDomain }}
+{{- $members = append $members (printf "raft-%d=%s:7000@%s:8080" $index $dns $dns) }}
+{{- end }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: raft
+  labels:
+    {{- include "raft-cluster.selector" . | nindent 4 }}
+spec:
+  serviceName: raft-headless
+  replicas: 3
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      {{- include "raft-cluster.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "raft-cluster.selector" . | nindent 8 }}
+      {{- with .Values.chartRevision }}
+      annotations:
+        raft-study/chart-revision: {{ . | quote }}
+      {{- end }}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 10
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  {{- include "raft-cluster.selector" . | nindent 18 }}
+              topologyKey: kubernetes.io/hostname
+      containers:
+        - name: raft
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - -id=$(POD_NAME)
+            - -grpc-listen=:7000
+            - -http-listen=:8080
+            - -data-dir=/var/lib/raft
+            - -snapshot-threshold={{ .Values.snapshotThreshold }}
+            - {{ printf "-peers=%s" (join "," $members) | quote }}
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+          ports:
+            - name: grpc
+              containerPort: 7000
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 2
+            failureThreshold: 1
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/raft
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+        {{- with .Values.persistence.annotations }}
+        annotations:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- with .Values.persistence.storageClassName }}
+        storageClassName: {{ . | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.persistence.size }}

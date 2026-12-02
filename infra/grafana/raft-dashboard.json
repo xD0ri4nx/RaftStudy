@@ -1,0 +1,337 @@
+{
+  "uid": "raft-flight-recorder",
+  "title": "Raft Flight Recorder",
+  "tags": [
+    "raft",
+    "sre-lab"
+  ],
+  "description": "Correlate leader availability, replication, snapshots and Kubernetes resources during Raft drills.",
+  "schemaVersion": 39,
+  "editable": true,
+  "refresh": "5s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Who can lead?",
+      "description": "One lane per pod. A value of 1 means the pod reports Leader and recent quorum; 0 means it cannot acknowledge a new write as leader.",
+      "type": "state-timeline",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "h": 8,
+        "w": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "No leader quorum"
+                },
+                "1": {
+                  "text": "Leader with quorum"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "raft_node_role{namespace=\"raft-system\",role=\"leader\"} * on(namespace,pod) raft_ready{namespace=\"raft-system\"}",
+          "legendFormat": "{{pod}}"
+        }
+      ],
+      "options": {
+        "mergeValues": true,
+        "showValue": "auto"
+      }
+    },
+    {
+      "id": 2,
+      "title": "Election attempts and terms",
+      "description": "An election attempt can fail. The term series also reveals followers catching up after a partition.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "h": 8,
+        "w": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "increase(raft_elections_total{namespace=\"raft-system\"}[1m])",
+          "legendFormat": "{{pod}} elections / min"
+        },
+        {
+          "refId": "B",
+          "expr": "raft_current_term{namespace=\"raft-system\"}",
+          "legendFormat": "{{pod}} term"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Commit, apply and snapshot indices",
+      "description": "Compare each pod’s committed and applied progress. The staircase shows the durable snapshot boundary.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "h": 8,
+        "w": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "raft_commit_index{namespace=\"raft-system\"}",
+          "legendFormat": "{{pod}} commit"
+        },
+        {
+          "refId": "B",
+          "expr": "raft_applied_index{namespace=\"raft-system\"}",
+          "legendFormat": "{{pod}} applied"
+        },
+        {
+          "refId": "C",
+          "expr": "raft_snapshot_index{namespace=\"raft-system\"}",
+          "legendFormat": "{{pod}} snapshot"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Apply lag per pod",
+      "description": "The in-process state machine normally applies immediately. Compare this with a follower’s absolute index when a link is cut.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "h": 8,
+        "w": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "raft_commit_index{namespace=\"raft-system\"} - raft_applied_index{namespace=\"raft-system\"}",
+          "legendFormat": "{{pod}} entries"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "AppendEntries latency",
+      "description": "Successful outbound heartbeat and replication calls. The latency experiment delays packets on the peer network.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "h": 8,
+        "w": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(raft_rpc_duration_seconds_bucket{namespace=\"raft-system\",code=\"OK\",rpc_type=\"AppendEntries\"}[1m])))",
+          "legendFormat": "p50"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(raft_rpc_duration_seconds_bucket{namespace=\"raft-system\",code=\"OK\",rpc_type=\"AppendEntries\"}[1m])))",
+          "legendFormat": "p95"
+        },
+        {
+          "refId": "C",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(raft_rpc_duration_seconds_bucket{namespace=\"raft-system\",code=\"OK\",rpc_type=\"AppendEntries\"}[1m])))",
+          "legendFormat": "p99"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Raft container CPU",
+      "description": "One core sustained for the full sampling window equals one CPU unit.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "h": 8,
+        "w": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"raft-system\",container=\"raft\"}[1m]))",
+          "legendFormat": "{{pod}}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Raft container memory",
+      "description": "The container working set reported by the kubelet.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "h": 8,
+        "w": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (pod) (container_memory_working_set_bytes{namespace=\"raft-system\",container=\"raft\"})",
+          "legendFormat": "{{pod}}"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "PVC filesystem used",
+      "description": "Local-path volumes report the backing filesystem. Several claims can share the same underlying disk.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "h": 8,
+        "w": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (persistentvolumeclaim) (kubelet_volume_stats_used_bytes{namespace=\"raft-system\",persistentvolumeclaim=~\"data-raft-.*\"})",
+          "legendFormat": "{{persistentvolumeclaim}}"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "PVC filesystem fill",
+      "description": "Percentage of the backing filesystem in use. Local-path claims do not impose a separate disk quota.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 32,
+        "h": 8,
+        "w": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * max by (persistentvolumeclaim) (kubelet_volume_stats_used_bytes{namespace=\"raft-system\",persistentvolumeclaim=~\"data-raft-.*\"}) / max by (persistentvolumeclaim) (kubelet_volume_stats_capacity_bytes{namespace=\"raft-system\",persistentvolumeclaim=~\"data-raft-.*\"})",
+          "legendFormat": "{{persistentvolumeclaim}}"
+        }
+      ]
+    }
+  ]
+}

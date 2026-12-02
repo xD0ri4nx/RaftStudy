@@ -1,0 +1,35 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: raft-headless
+  labels:
+    {{- include "raft-cluster.selector" . | nindent 4 }}
+    raft-study/service: peer
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    {{- include "raft-cluster.selector" . | nindent 4 }}
+  ports:
+    - name: grpc
+      port: 7000
+      targetPort: grpc
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: raft-client
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "raft-cluster.selector" . | nindent 4 }}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      {{- if and (eq .Values.service.type "NodePort") .Values.service.nodePort }}
+      nodePort: {{ .Values.service.nodePort }}
+      {{- end }}

@@ -1,0 +1,9 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: raft
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      {{- include "raft-cluster.selector" . | nindent 6 }}

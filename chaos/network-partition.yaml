@@ -1,0 +1,18 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: network-partition
+  namespace: chaos-testing
+spec:
+  action: partition
+  mode: all
+  duration: 90s
+  direction: both
+  selector:
+    pods:
+      raft-system: [raft-0]
+  target:
+    mode: all
+    selector:
+      pods:
+        raft-system: [raft-1, raft-2]

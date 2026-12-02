@@ -1,0 +1,24 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: network-latency
+  namespace: chaos-testing
+spec:
+  action: delay
+  mode: all
+  direction: to
+  duration: 45s
+  selector:
+    namespaces: [raft-system]
+    labelSelectors:
+      app.kubernetes.io/name: raft
+  target:
+    mode: all
+    selector:
+      namespaces: [raft-system]
+      labelSelectors:
+        app.kubernetes.io/name: raft
+  delay:
+    latency: 80ms
+    jitter: 20ms
+    correlation: "0"

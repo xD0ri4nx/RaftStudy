@@ -1,0 +1,7 @@
+/.lab/
+/data/
+/bin/
+/infra/tofu/.terraform/
+/infra/tofu/*.tfstate*
+/infra/tofu/*.tfplan
+/infra/tofu/crash*.log
